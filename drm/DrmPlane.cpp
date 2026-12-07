@@ -53,6 +53,33 @@ void ClipSourceCrop(FRect &src, const BufferInfo &buffer_info) {
   src.bottom = std::min(src.bottom, static_cast<float>(buffer_info.height));
 }
 
+// The chroma planes of a subsampled YUV buffer hold one sample for two luma
+// samples, so a source crop that starts or ends on an odd luma sample cuts a
+// chroma sample in half. The MDP of Qualcomm cannot fetch that: the frame
+// never completes and the panel shows garbage. Snap the crop to even samples.
+void AlignYuvSourceCrop(FRect &src, const BufferInfo &buffer_info) {
+  switch (buffer_info.format) {
+    case DRM_FORMAT_NV12:
+    case DRM_FORMAT_NV21:
+    case DRM_FORMAT_YUV420:
+    case DRM_FORMAT_YVU420:
+    case DRM_FORMAT_P010:
+      break;
+    default:
+      return;
+  }
+
+  const int left = static_cast<int>(src.left) & ~1;
+  const int top = static_cast<int>(src.top) & ~1;
+  const int right = static_cast<int>(std::lround(src.right)) & ~1;
+  const int bottom = static_cast<int>(std::lround(src.bottom)) & ~1;
+
+  src.left = static_cast<float>(left);
+  src.top = static_cast<float>(top);
+  src.right = static_cast<float>(std::max(right, left + 2));
+  src.bottom = static_cast<float>(std::max(bottom, top + 2));
+}
+
 /*
  * Checks that the available color pipeline has gamma, degamma and ctm color
  * operations.
@@ -465,6 +492,7 @@ auto DrmPlane::AtomicSetState(drmModeAtomicReq &pset, LayerData &layer,
   // Clip the source crop rect to ensure it does not exceed the bounds of the
   // framebuffer.
   ClipSourceCrop(src, *layer.bi);
+  AlignYuvSourceCrop(src, *layer.bi);
 
   if (!crtc_property_.AtomicSet(pset, crtc_id) ||
       !fb_property_.AtomicSet(pset, layer.fb->GetFbId()) ||
