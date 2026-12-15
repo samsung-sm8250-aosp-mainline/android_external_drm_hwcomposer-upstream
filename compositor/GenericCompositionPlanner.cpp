@@ -119,6 +119,26 @@ auto GenericCompositionPlanner::ValidateDisplay(
                                                         use_cursor_plane);
   bool success = validate_and_test();
 
+  /*
+   * The driver does not take these planes, for a reason only it knows, such
+   * as the number of blending stages left over a bottom plane that does not
+   * cover the screen. Have the client compose one more layer at a time, from
+   * the bottom ones on, until it does: giving up on all the planes at once
+   * costs the GPU a full composition of each frame.
+   */
+  if (!success && cursor_layer == nullptr) {
+    if (client_size == 0) {
+      client_start = 0;
+    }
+    while (!success && client_size + 1 < layers.size()) {
+      if (client_start > 0) {
+        client_start--;
+      }
+      client_size++;
+      success = validate_and_test();
+    }
+  }
+
   // Cursor fallback: convert all non-cursor layers to client composition and
   // reattempt. (Cursor layer is preserved as _either_ cursor _or_ device
   // composited.)
@@ -173,7 +193,14 @@ bool GenericCompositionPlanner::IsClientLayer(const ICompositorDisplay* display,
   return !HardwareSupportsLayerType(layer->GetSfType()) ||
          !layer->IsLayerUsableAsDevice() || display->CtmByGpu() ||
          (layer->GetLayerData().pi.RequireScalingOrPhasing() &&
-          display->ForcedScalingWithGpu());
+          display->ForcedScalingWithGpu()) ||
+         /*
+          * A layer no plane can show, such as one rotated by 90 degrees on
+          * hardware that cannot rotate, would fail the test commit, and all
+          * the layers would then go to the client. Have only this one
+          * composed by the client instead.
+          */
+         !display->AnyPlaneTakesLayer(layer);
 }
 
 bool GenericCompositionPlanner::HardwareSupportsLayerType(
