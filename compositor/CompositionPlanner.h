@@ -123,10 +123,15 @@ class CompositionPlanner {
                                                    : colorspace;
     };
 
-    const auto colorspace = get_colorspace(layers.front());
+    auto gamut = [&](const auto& item) {
+      auto space = get_colorspace(item);
+      using Space = decltype(space);
+      return space == Space::kDefault ? Space::kBt709 : space;
+    };
+    const auto colorspace = gamut(layers.front());
     return std::any_of(layers.begin() + 1, layers.end(),
                        [&](const auto& item) {
-                         return get_colorspace(item) != colorspace;
+                         return gamut(item) != colorspace;
                        });
   }
 };
