@@ -395,6 +395,9 @@ ndk::ScopedAStatus ComposerClient::getDisplayCapabilities(
       ::android::drm_hwcomposer::CtmHandling::kDrmOrIgnore) {
     caps->emplace_back(DisplayCapability::SKIP_CLIENT_COLOR_TRANSFORM);
   }
+  if (display->IsDozeSupported()) {
+    caps->emplace_back(DisplayCapability::DOZE);
+  }
   if (display->HasBacklight()) {
     caps->emplace_back(DisplayCapability::BRIGHTNESS);
   }
@@ -895,8 +898,7 @@ ndk::ScopedAStatus ComposerClient::setPowerMode(int64_t display_handle,
                                                 PowerMode mode) {
   DEBUG_FUNC();
 
-  // Only OFF and ON are supported. VTS requires checking for invalid enum
-  // values.
+  // VTS requires checking for invalid enum values.
   HwcDisplay::PowerMode hwc_mode = HwcDisplay::PowerMode::kOn;
   switch (mode) {
     case PowerMode::OFF:

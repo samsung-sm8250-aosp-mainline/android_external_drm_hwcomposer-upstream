@@ -332,8 +332,9 @@ class HwcDisplay : public ICompositorDisplay {
   // Enable or disable the display.
   HwcDisplay::Error SetPowerMode(PowerMode mode);
 
- private:
   bool IsDozeSupported() const;
+
+ private:
   bool IsDozeSuspendSupported() const;
   bool IsSuspendSupported() const;
 
