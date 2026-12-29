@@ -19,10 +19,13 @@
 
 #include "HwcDisplay.h"
 
+#include <cerrno>
 #include <cinttypes>
 #include <cstdint>
+#include <cstring>
 #include <sstream>
 
+#include <android-base/file.h>
 #include <ui/ColorSpace.h>
 #include <ui/GraphicTypes.h>
 #include <utils/Trace.h>
@@ -47,6 +50,10 @@ namespace {
 constexpr auto kFlatteningTimeout = 1s;
 constexpr int kCtmRows = 3;
 constexpr int kCtmCols = 3;
+
+// Added by the UDFPS extension of SurfaceFlinger to the z-order of the layer
+// that lights the sensor.
+constexpr uint32_t kUdfpsPressedZOrder = 0x20000000U;
 
 bool float_equals(float a, float b) {
   const float epsilon = 0.001F;
@@ -1117,6 +1124,8 @@ bool HwcDisplay::CommitStagedComposition(SharedFd &out_present_fence) {
     return false;
   }
 
+  UpdateUdfpsIllumination();
+
   if (!GetPipe().atomic_state_manager->ExecuteAtomicCommit(*a_args)) {
     ALOGE("Failed to commit the frame composition.");
     return false;
@@ -1124,6 +1133,28 @@ bool HwcDisplay::CommitStagedComposition(SharedFd &out_present_fence) {
   out_present_fence = a_args->out_fence;
   ApplyCommitChanges(*a_args);
   return true;
+}
+
+void HwcDisplay::UpdateUdfpsIllumination() {
+  static const std::string kPath = Properties::GetUdfpsIlluminationPath();
+  if (kPath.empty() || handle_ != kPrimaryDisplay)
+    return;
+
+  const bool pressed = std::any_of(layers_.begin(), layers_.end(),
+                                   [](const auto &layer) {
+                                     return (layer.second.GetZOrder() &
+                                             kUdfpsPressedZOrder) != 0;
+                                   });
+  if (pressed == udfps_pressed_)
+    return;
+
+  ATRACE_CALL();
+  udfps_pressed_ = pressed;
+  // The driver returns once the panel is about to show the new brightness.
+  if (!base::WriteStringToFile(pressed ? "1" : "0", kPath)) {
+    ALOGE("Failed to %s the fingerprint illumination: %s",
+          pressed ? "enable" : "disable", strerror(errno));
+  }
 }
 
 void HwcDisplay::ApplyCommitChanges(const AtomicCommitArgs &a_args) {

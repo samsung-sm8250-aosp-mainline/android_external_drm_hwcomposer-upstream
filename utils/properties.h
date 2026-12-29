@@ -38,6 +38,7 @@ class Properties {
   static auto GetDevicePath() -> std::string;
   static auto ShouldAvoidUsingAlphaBitsForFramebuffer() -> bool;
   static auto ShouldDisablePlanes() -> bool;
+  static auto GetUdfpsIlluminationPath() -> std::string;
 };
 
 }  // namespace android::drm_hwcomposer

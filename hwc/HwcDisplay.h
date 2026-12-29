@@ -262,6 +262,10 @@ class HwcDisplay {
 
   bool CommitStagedComposition(SharedFd &out_present_fence);
 
+  // Change the panel brightness for an under-display fingerprint sensor if the
+  // frame about to be committed adds or removes its pressed layer.
+  void UpdateUdfpsIllumination();
+
   // Update HwcDisplay state tracking to reflect what was committed in |a_args|.
   // This should be called after a successful commit.
   void ApplyCommitChanges(const AtomicCommitArgs &a_args);
@@ -336,6 +340,7 @@ class HwcDisplay {
   SharedFd writeback_complete_fence_;
 
   uint32_t frame_no_ = 0;
+  bool udfps_pressed_ = false;
   std::map<CompositionAttributes, CompositionStats> comp_stats_{};
 
   HwcDisplay::HdcpState hdcp_state_ = HdcpState::kUndesired;

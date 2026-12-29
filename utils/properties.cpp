@@ -154,4 +154,14 @@ auto Properties::ShouldDisablePlanes() -> bool {
   return (property_get_bool("ro.vendor.hwc.drm.disable_planes", 0) != 0);
 }
 
+/**
+ * @brief Get the file that takes "1" to raise the panel to the brightness an
+ * under-display fingerprint sensor needs and "0" to lower it again.
+ */
+auto Properties::GetUdfpsIlluminationPath() -> std::string {
+  char path[PROPERTY_VALUE_MAX];
+  property_get("vendor.hwc.drm.udfps_illumination_path", path, "");
+  return {path};
+}
+
 }  // namespace android::drm_hwcomposer
