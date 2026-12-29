@@ -18,6 +18,7 @@
 
 #include "HwcDisplay.h"
 
+#include <android-base/file.h>
 #include <cutils/trace.h>
 #include <drm/drm_mode.h>
 #include <linux/time.h>
@@ -28,6 +29,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cerrno>
 #include <cinttypes>
 #include <cmath>
 #include <cstddef>
@@ -88,6 +90,10 @@ namespace {
 constexpr auto kFlatteningTimeout = 1s;
 constexpr auto kHdcpRetryTimeout = 30s;
 // NOLINTEND(misc-include-cleaner)
+
+// Added by the UDFPS extension of SurfaceFlinger to the z-order of the layer
+// that lights the sensor.
+constexpr uint32_t kUdfpsPressedZOrder = 0x20000000U;
 
 bool float_equals(float a, float b) {
   const float epsilon = 0.001F;
@@ -1542,6 +1548,8 @@ CommitStatus HwcDisplay::CommitStagedComposition(SharedFd &out_present_fence) {
     return CommitStatus::InternalFailure();
   }
 
+  UpdateUdfpsIllumination();
+
   const auto status_or_result = ExecuteAtomicCommit(*a_args);
   const auto &result = status_or_result.GetValue();
   if (!result.has_value()) {
@@ -1554,6 +1562,28 @@ CommitStatus HwcDisplay::CommitStagedComposition(SharedFd &out_present_fence) {
   out_present_fence = result->present_fence;
   ApplyCommitChanges(*a_args, result.value());
   return CommitStatus::Success();
+}
+
+void HwcDisplay::UpdateUdfpsIllumination() {
+  static const std::string kPath = Properties::GetUdfpsIlluminationPath();
+  if (kPath.empty() || handle_ != kPrimaryDisplay)
+    return;
+
+  const bool pressed = std::any_of(layers_.begin(), layers_.end(),
+                                   [](const auto &layer) {
+                                     return (layer.second.GetZOrder() &
+                                             kUdfpsPressedZOrder) != 0;
+                                   });
+  if (pressed == udfps_pressed_)
+    return;
+
+  ATRACE_CALL();
+  udfps_pressed_ = pressed;
+  // The driver returns once the panel is about to show the new brightness.
+  if (!::android::base::WriteStringToFile(pressed ? "1" : "0", kPath)) {
+    ALOGE("Failed to %s the fingerprint illumination: %s",
+          pressed ? "enable" : "disable", strerror(errno));
+  }
 }
 
 void HwcDisplay::ApplyCommitChanges(const AtomicCommitArgs &a_args,

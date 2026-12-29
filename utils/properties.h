@@ -79,6 +79,7 @@ class Properties {
   static auto GetEdidOverridePath(std::string conn) -> std::string;
   static auto GetPortOverride(std::string conn) -> long;
   static auto GetPrimaryDisplay() -> std::string;
+  static auto GetUdfpsIlluminationPath() -> std::string;
 };
 
 }  // namespace android::drm_hwcomposer
